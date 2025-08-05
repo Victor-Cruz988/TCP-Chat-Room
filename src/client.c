@@ -119,7 +119,7 @@ void connect_handle()
         fgets(temp_buf, sizeof(temp_buf), stdin);
         temp_buf[strcspn(temp_buf, "\n")] = '\0';
         printf("\033[1A\033[2K"); // 清除上一行
-        
+
         if (strlen(temp_buf) == 0)
         {
             // 什么都没输入，继续等待
@@ -182,6 +182,17 @@ void connect_handle()
                 fflush(stdout);
             }
         }
+        else if(strncmp(temp_buf, "upload ", 7) == 0)
+        {
+
+        }
+        else if (strncmp(temp_buf, "download ", 9) == 0)
+        {
+            
+        }
+        
+
+        //普通消息
         else
         {
             // 如:如果输入的信息是: hello

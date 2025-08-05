@@ -81,6 +81,7 @@ void* server_pthread(void* arg)
         // 解析消息头
         sscanf(temp_buf, "%4d%4d", &len, &type);
 
+        //退出消息，则发送一条推出消息后退出聊天室
         if (type == QUIT_MSG)
         {
             memset(temp_buf, 0, sizeof(temp_buf)); //清空tempbuf
@@ -131,7 +132,7 @@ void* server_pthread(void* arg)
                     {
                         strncpy(clients[i].user_name, username, sizeof(clients[i].user_name) - 1);
                         clients[i].user_name[sizeof(clients[i].user_name) - 1] = '\0';
-                        printf("用户 %s(fd:%d) 注册成功\n", username, confd);
+                        printf("用户 %s(fd:%d) 加入成功\n", username, confd);
                         break;
                     }
                 }
@@ -145,6 +146,7 @@ void* server_pthread(void* arg)
             send_message(send_buf, temp_buf, len, REG_MSG); // 修复：使用正确的type值
             write_log(temp_buf);
         }
+
         //如果是私发信息，则只转发给被@的那个人
         else if (type == PRIV_MSG)
         {
@@ -167,12 +169,19 @@ void* server_pthread(void* arg)
 
                 // 检查目标用户是否存在
                 int target_exists = 0;
+                char sender_name[32] = { 0 };
                 for (int i = 0; i < size; i++)
                 {
-                    if (clients[i].user_fd != 0 && strcmp(clients[i].user_name, target_user) == 0)
+                    if (clients[i].user_fd != 0)
                     {
-                        target_exists = 1;
-                        break;
+                        if (strcmp(clients[i].user_name, target_user) == 0)
+                            target_exists = 1;
+                        // 找到发送者的用户名
+                        if (clients[i].user_fd == confd)
+                        {
+                            strcpy(sender_name, clients[i].user_name);
+                            break;
+                        }
                     }
                 }
 
@@ -180,17 +189,6 @@ void* server_pthread(void* arg)
                 {
                     // 发送给目标用户 - 使用PRIV_MSG类型
                     send_private_message(send_buf, message, strlen(message), target_user);
-
-                    // 找到发送者的用户名，给发送者一个确认回复
-                    char sender_name[32] = {0};
-                    for (int i = 0; i < size; i++)
-                    {
-                        if (clients[i].user_fd == confd)
-                        {
-                            strcpy(sender_name, clients[i].user_name);
-                            break;
-                        }
-                    }
 
                     // 给发送者发送确认消息
                     char confirm_msg[256];
@@ -212,22 +210,22 @@ void* server_pthread(void* arg)
                     snprintf(send_buf, 1024, "%04d%04d%s", (int)strlen(error_msg), REG_MSG, error_msg);
                     write(confd, send_buf, strlen(error_msg) + 8);
 
-                    // 记录日志
-                    char sender_name[32] = {0};
-                    for (int i = 0; i < size; i++)
-                    {
-                        if (clients[i].user_fd == confd)
-                        {
-                            strcpy(sender_name, clients[i].user_name);
-                            break;
-                        }
-                    }
                     char log_msg[512];
                     snprintf(log_msg, sizeof(log_msg), "私聊失败: %s -> %s(用户已下线或不存在)", sender_name, target_user);
                     printf("%s\n", log_msg);
                     write_log(log_msg);
                 }
             }
+        }
+    
+        //传文件
+        else if(type == FILE_NAME)
+        {
+
+        }
+        else if(type == FILE_DATA)
+        {
+            
         }
     }
 }
