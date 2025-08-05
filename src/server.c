@@ -94,7 +94,7 @@ void* server_pthread(void* arg)
                 clear_clientfd(confd);
                 pthread_exit(NULL);
             }
-            
+
             //把需要退出群聊的客户端对应的连接套接字描述符从数组中清除
             clear_clientfd(confd);
 
@@ -164,32 +164,69 @@ void* server_pthread(void* arg)
                 *colon_pos = '\0';
                 char* target_user = temp_buf;
                 char* message = colon_pos + 1;
-                
-                // 发送给目标用户 - 使用PRIV_MSG类型
-                send_private_message(send_buf, message, strlen(message), target_user);
-                
-                // 找到发送者的用户名，给发送者一个确认回复
-                char sender_name[32] = "未知用户";
+
+                // 检查目标用户是否存在
+                int target_exists = 0;
                 for (int i = 0; i < size; i++)
                 {
-                    if (clients[i].user_fd == confd)
+                    if (clients[i].user_fd != 0 && strcmp(clients[i].user_name, target_user) == 0)
                     {
-                        strcpy(sender_name, clients[i].user_name);
+                        target_exists = 1;
                         break;
                     }
                 }
-                
-                // 给发送者发送确认消息
-                char confirm_msg[256];
-                snprintf(confirm_msg, sizeof(confirm_msg), "[系统] 私聊消息已发送给 %s", target_user);
-                snprintf(send_buf, 1024, "%04d%04d%s", (int)strlen(confirm_msg), REG_MSG, confirm_msg);
-                write(confd, send_buf, strlen(confirm_msg) + 8);
-                
-                // 记录日志
-                char log_msg[512];
-                snprintf(log_msg, sizeof(log_msg), "私聊: %s -> %s: %s", sender_name, target_user, message);
-                printf("%s\n", log_msg);
-                write_log(log_msg);
+
+                if (target_exists)
+                {
+                    // 发送给目标用户 - 使用PRIV_MSG类型
+                    send_private_message(send_buf, message, strlen(message), target_user);
+
+                    // 找到发送者的用户名，给发送者一个确认回复
+                    char sender_name[32] = {0};
+                    for (int i = 0; i < size; i++)
+                    {
+                        if (clients[i].user_fd == confd)
+                        {
+                            strcpy(sender_name, clients[i].user_name);
+                            break;
+                        }
+                    }
+
+                    // 给发送者发送确认消息
+                    char confirm_msg[256];
+                    snprintf(confirm_msg, sizeof(confirm_msg), "[系统] 私聊消息已发送给 %s", target_user);
+                    snprintf(send_buf, 1024, "%04d%04d%s", (int)strlen(confirm_msg), REG_MSG, confirm_msg);
+                    write(confd, send_buf, strlen(confirm_msg) + 8);
+
+                    // 记录日志
+                    char log_msg[512];
+                    snprintf(log_msg, sizeof(log_msg), "私聊: %s -> %s: %s", sender_name, target_user, message);
+                    printf("%s\n", log_msg);
+                    write_log(log_msg);
+                }
+                else
+                {
+                    // 目标用户不存在，发送系统提示给发送者
+                    char error_msg[256];
+                    snprintf(error_msg, sizeof(error_msg), "[系统] 用户%s已下线或不存在", target_user);
+                    snprintf(send_buf, 1024, "%04d%04d%s", (int)strlen(error_msg), REG_MSG, error_msg);
+                    write(confd, send_buf, strlen(error_msg) + 8);
+
+                    // 记录日志
+                    char sender_name[32] = {0};
+                    for (int i = 0; i < size; i++)
+                    {
+                        if (clients[i].user_fd == confd)
+                        {
+                            strcpy(sender_name, clients[i].user_name);
+                            break;
+                        }
+                    }
+                    char log_msg[512];
+                    snprintf(log_msg, sizeof(log_msg), "私聊失败: %s -> %s(用户已下线或不存在)", sender_name, target_user);
+                    printf("%s\n", log_msg);
+                    write_log(log_msg);
+                }
             }
         }
     }
@@ -228,7 +265,7 @@ int main(int argc, char const* argv[])
                 clients[i].user_fd = confd;
                 strcpy(clients[i].user_ip, inet_ntoa(client_addr.sin_addr));
                 strcpy(clients[i].user_name, ""); // 暂时为空，等待客户端发送用户名
-                
+
                 // 创建线程处理连接
                 pthread_t pid;
                 pthread_create(&pid, NULL, server_pthread, (void*)(long)confd);

@@ -15,3 +15,22 @@
 [Tue Aug  5 14:55:12 2025]aa 加入了聊天室
 [Tue Aug  5 14:55:14 2025] 私聊: aa -> aa: aa: asda
 [Tue Aug  5 14:55:29 2025] 私聊: aa -> aaa: aa: aasa
+[Tue Aug  5 15:12:25 2025] 聊天室服务器启动
+[Tue Aug  5 15:12:30 2025]aa 加入了聊天室
+[Tue Aug  5 15:12:42 2025]bb 加入了聊天室
+[Tue Aug  5 15:12:48 2025]cc 加入了聊天室
+[Tue Aug  5 15:12:57 2025] bb: nimenhao
+[Tue Aug  5 15:13:01 2025] aa: enen
+[Tue Aug  5 15:13:05 2025] 私聊: aa -> bb: aa: nihao
+[Tue Aug  5 15:13:10 2025] 私聊失败: 不存在的用户 a
+[Tue Aug  5 15:14:01 2025] 私聊: bb -> cc: bb: nine
+[Tue Aug  5 15:15:36 2025] 聊天室服务器启动
+[Tue Aug  5 15:15:42 2025]aaa 加入了聊天室
+[Tue Aug  5 15:15:45 2025]bbb 加入了聊天室
+[Tue Aug  5 15:15:49 2025]ccc 加入了聊天室
+[Tue Aug  5 15:15:55 2025] aaa: 你们好啊
+[Tue Aug  5 15:16:01 2025] bbb: 你好
+[Tue Aug  5 15:16:04 2025] ccc: 嗯嗯
+[Tue Aug  5 15:16:13 2025] 私聊: aaa -> bbb: aaa: 你叫什么
+[Tue Aug  5 15:16:36 2025] 私聊: bbb -> aaa: bbb: 我叫aaa
+[Tue Aug  5 15:16:52 2025] 私聊失败: bbb -> cc(用户不存在)
