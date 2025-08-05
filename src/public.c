@@ -1,10 +1,12 @@
 #include "include.h"
 
 char* IP = "172.40.1.52";
-char name[30] = {0};
+char name[30] = { 0 };
 int size = 3;
-int clientfds[10] = {0};
+int clientfds[10] = { 0 };
 time_t now_time;
+
+USER clients[10] = { 0 };
 
 /**
  * @brief 对read函数再次封装，必定读取指定字节的数据
@@ -82,17 +84,42 @@ void write_log(const char* message)
     fclose(log_file);
 }
 
-void send_message(char *send_buf, char *temp_buf, int len, int type)
+void send_message(char* send_buf, char* temp_buf, int len, int type)
 {
-    // 修复：直接使用传入的type参数，不要重新赋值
-    snprintf(send_buf, 500, "%04d%04d%s", len, type, temp_buf); // 修复：指定缓冲区大小，使用%04d确保4位数字
+    snprintf(send_buf, 1024, "%04d%04d%s", len, type, temp_buf);
     for (int i = 0; i < size; i++)
     {
-        if (clientfds[i] != 0)
+        if (clients[i].user_fd != 0)
         {
-            printf("转发给 %d 的消息: %s\n", clientfds[i], temp_buf);
-            write(clientfds[i], send_buf, len + 8);
+            printf("转发给 %s(%d)的消息: %s\n", clients[i].user_name, clients[i].user_fd, temp_buf);
+            write(clients[i].user_fd, send_buf, len + 8);
         }
+    }
+}
+
+void send_private_message(char* send_buf, char* temp_buf, int len, const char* username)
+{
+    int target_fd = -1;
+    // 查找目标用户
+    for (int i = 0; i < size; i++)
+    {
+        if (clients[i].user_fd != 0 && strcmp(clients[i].user_name, username) == 0)
+        {
+            target_fd = clients[i].user_fd;
+            break;
+        }
+    }
+
+    if (target_fd != -1)
+    {
+        // 发送私聊消息给目标用户 - 使用PRIV_MSG类型确保客户端正确处理
+        snprintf(send_buf, 1024, "%04d%04d%s", len, PRIV_MSG, temp_buf);
+        write(target_fd, send_buf, len + 8);
+        // printf("私聊消息已发送给 %s(fd:%d): %s\n", username, target_fd, temp_buf);
+    }
+    else
+    {
+        printf("用户 %s 不存在或已离线\n", username);
     }
 }
 
@@ -100,9 +127,11 @@ void clear_clientfd(int confd)
 {
     for (int i = 0; i < size; i++)
     {
-        if (confd == clientfds[i])
+        if (confd == clients[i].user_fd)
         {
-            clientfds[i] = 0;
+            printf("用户 %s 断开连接\n",
+                strlen(clients[i].user_name) > 0 ? clients[i].user_name : "未知用户");
+            memset(&clients[i], 0, sizeof(USER));
             close(confd);
             break;
         }

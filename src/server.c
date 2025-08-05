@@ -58,8 +58,9 @@ void* server_pthread(void* arg)
     //消息结构: 消息头 + 消息体
     //消息头: 消息体长度(4字节) + 消息类型(4字节)
     int len = -1, type = -1;
-    char temp_buf[492] = { 0 }; //辅助缓冲区
-    char send_buf[500] = { 0 }; //需要发送的数据对应的缓冲区
+    char temp_buf[512] = { 0 }; //辅助缓冲区，调整大小匹配客户端
+    char send_buf[1024] = { 0 }; //需要发送的数据对应的缓冲区
+    int first_message = 1;
 
     int ret = -1;
     while (1)
@@ -84,7 +85,7 @@ void* server_pthread(void* arg)
         {
             memset(temp_buf, 0, sizeof(temp_buf)); //清空tempbuf
             // 客户端退出聊天室
-            printf("客户端 %d 退出聊天室\n", confd);
+            printf("客户端 (%d) 退出聊天室\n", confd);
 
             // 读取退出消息内容
             ret = readn(confd, temp_buf, len);
@@ -118,9 +119,78 @@ void* server_pthread(void* arg)
                 clear_clientfd(confd);
                 pthread_exit(NULL);
             }
+
+            // 检查是否是用户名注册消息（第一条消息）
+            if (first_message && strncmp(temp_buf, "USER:", 5) == 0)
+            {
+                char* username = temp_buf + 5;
+                // 直接设置用户名到对应的clients数组位置
+                for (int i = 0; i < size; i++)
+                {
+                    if (clients[i].user_fd == confd)
+                    {
+                        strncpy(clients[i].user_name, username, sizeof(clients[i].user_name) - 1);
+                        clients[i].user_name[sizeof(clients[i].user_name) - 1] = '\0';
+                        printf("用户 %s(fd:%d) 注册成功\n", username, confd);
+                        break;
+                    }
+                }
+                first_message = 0; // 标记已处理第一条消息
+                continue; // 不转发注册消息
+            }
+
+            first_message = 0; // 确保后续消息不再检查用户名
+
             len = strlen(temp_buf); // 修复：重新计算实际字符串长度
             send_message(send_buf, temp_buf, len, REG_MSG); // 修复：使用正确的type值
             write_log(temp_buf);
+        }
+        //如果是私发信息，则只转发给被@的那个人
+        else if (type == PRIV_MSG)
+        {
+            memset(temp_buf, 0, sizeof(temp_buf));
+
+            ret = readn(confd, temp_buf, len);
+            if (ret <= 0)
+            {
+                clear_clientfd(confd);
+                pthread_exit(NULL);
+            }
+
+            // 解析私聊消息格式: "目标用户名:消息内容"
+            char* colon_pos = strchr(temp_buf, ':');
+            if (colon_pos != NULL)
+            {
+                *colon_pos = '\0';
+                char* target_user = temp_buf;
+                char* message = colon_pos + 1;
+                
+                // 发送给目标用户 - 使用PRIV_MSG类型
+                send_private_message(send_buf, message, strlen(message), target_user);
+                
+                // 找到发送者的用户名，给发送者一个确认回复
+                char sender_name[32] = "未知用户";
+                for (int i = 0; i < size; i++)
+                {
+                    if (clients[i].user_fd == confd)
+                    {
+                        strcpy(sender_name, clients[i].user_name);
+                        break;
+                    }
+                }
+                
+                // 给发送者发送确认消息
+                char confirm_msg[256];
+                snprintf(confirm_msg, sizeof(confirm_msg), "[系统] 私聊消息已发送给 %s", target_user);
+                snprintf(send_buf, 1024, "%04d%04d%s", (int)strlen(confirm_msg), REG_MSG, confirm_msg);
+                write(confd, send_buf, strlen(confirm_msg) + 8);
+                
+                // 记录日志
+                char log_msg[512];
+                snprintf(log_msg, sizeof(log_msg), "私聊: %s -> %s: %s", sender_name, target_user, message);
+                printf("%s\n", log_msg);
+                write_log(log_msg);
+            }
         }
     }
 }
@@ -152,14 +222,16 @@ int main(int argc, char const* argv[])
         //判断一下是否能够加入群聊(群聊人数是否达到上限)
         for (i = 0; i < size; i++)
         {
-            if (clientfds[i] == 0)
+            if (clients[i].user_fd == 0)
             {
-                clientfds[i] = confd;//成功加入群聊
-                //处理连接
-                //创建一个线程用于处理连接
+                // 设置基本信息，用户名稍后通过第一条消息获取
+                clients[i].user_fd = confd;
+                strcpy(clients[i].user_ip, inet_ntoa(client_addr.sin_addr));
+                strcpy(clients[i].user_name, ""); // 暂时为空，等待客户端发送用户名
+                
+                // 创建线程处理连接
                 pthread_t pid;
                 pthread_create(&pid, NULL, server_pthread, (void*)(long)confd);
-                // printf("-----------%d---------%s---------\n", __LINE__, __FUNCTION__);
                 break;
             }
         }
@@ -168,12 +240,12 @@ int main(int argc, char const* argv[])
         {
             //消息结构: 消息头 + 消息体
             //消息头: 消息体长度(4字节) + 消息类型(4字节)
-            char temp_buf[492] = { 0 }; //辅助缓冲区
-            char send_buf[500] = { 0 }; //需要发送的数据对应的缓冲区
+            char temp_buf[512] = { 0 }; //辅助缓冲区
+            char send_buf[1024] = { 0 }; //需要发送的数据对应的缓冲区
 
             //封装消息体
             sprintf(temp_buf, "当前群聊人数已经到达上限");
-            len = strlen(temp_buf); // 修复：计算实际消息长度
+            len = strlen(temp_buf); //计算实际消息长度
             send_message(send_buf, temp_buf, len, REG_MSG);
             write_log(temp_buf);
             sleep(1);

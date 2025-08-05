@@ -1,19 +1,17 @@
-[Mon Aug  4 21:15:40 2025] 聊天室服务器启动
-[Mon Aug  4 21:15:47 2025] xiaoming加入了聊天室
-[Mon Aug  4 21:15:47 2025] xiaoming:
-[Mon Aug  4 21:16:01 2025] xiaohong加入了聊天室
-[Mon Aug  4 21:16:01 2025] xiaohong:
-[Mon Aug  4 21:22:09 2025] 聊天室服务器启动
-[Mon Aug  4 21:22:13 2025] aa加入了聊天室
-[Mon Aug  4 21:22:17 2025] bb加入了聊天室
-[Mon Aug  4 21:22:22 2025] bb:>haha
-[Mon Aug  4 21:22:26 2025] aa:haha
-[Mon Aug  4 21:22:28 2025] aa:aa
-[Mon Aug  4 21:22:31 2025] bb:aaaaa
-[Mon Aug  4 21:22:43 2025] bb:s
-[Mon Aug  4 21:22:46 2025] aa:sa
-[Mon Aug  4 21:22:50 2025] bb:sasd
-[Mon Aug  4 21:22:56 2025] bb:adwfda
-[Mon Aug  4 21:22:59 2025] aa:vfea
-[Mon Aug  4 21:22:13 2025] aa 退出了聊天室
-[Mon Aug  4 21:22:17 2025] bb 退出了聊天室
+[Tue Aug  5 14:53:09 2025] 私聊: bb -> bb: bb: hahaaha
+[Tue Aug  5 14:53:31 2025] bb: hahah@
+[Tue Aug  5 14:53:38 2025] bb:  @@@@@
+[Tue Aug  5 14:53:45 2025] 私聊: bb -> aa: bb: aa
+[Tue Aug  5 14:53:53 2025] 私聊: bb -> bb: bb: aaaaaaaaaaaaaaaa
+[Tue Aug  5 14:53:57 2025] bb: aaaaaaaaaaaaaaaa
+[Tue Aug  5 14:53:58 2025] bb: ac
+[Tue Aug  5 14:53:59 2025] bb: ce
+[Tue Aug  5 14:54:00 2025] bb: bthyju
+[Tue Aug  5 14:54:01 2025] bb: edrftgyh
+[Tue Aug  5 14:54:02 2025] bb: dfghnjm
+[Tue Aug  5 14:54:02 2025] bb: 4rtyhujik
+[Tue Aug  5 14:54:06 2025] 私聊: bb -> cc: bb: xcrvtbn
+[Tue Aug  5 14:55:09 2025] 聊天室服务器启动
+[Tue Aug  5 14:55:12 2025]aa 加入了聊天室
+[Tue Aug  5 14:55:14 2025] 私聊: aa -> aa: aa: asda
+[Tue Aug  5 14:55:29 2025] 私聊: aa -> aaa: aa: aasa
