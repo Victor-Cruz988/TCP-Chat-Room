@@ -175,13 +175,14 @@ void* server_pthread(void* arg)
                     if (clients[i].user_fd != 0)
                     {
                         if (strcmp(clients[i].user_name, target_user) == 0)
-                            target_exists = 1;
-                        // 找到发送者的用户名
-                        if (clients[i].user_fd == confd)
                         {
-                            strcpy(sender_name, clients[i].user_name);
-                            break;
+                            target_exists = 1;
                         }
+                    }                    
+                    // 找到发送者的用户名
+                    if (clients[i].user_fd == confd)
+                    {
+                        strcpy(sender_name, clients[i].user_name);
                     }
                 }
 
@@ -217,15 +218,15 @@ void* server_pthread(void* arg)
                 }
             }
         }
-    
+
         //传文件
-        else if(type == FILE_NAME)
+        else if (type == FILE_PULL)
         {
 
         }
-        else if(type == FILE_DATA)
+        else if (type == FILE_PUSH)
         {
-            
+
         }
     }
 }

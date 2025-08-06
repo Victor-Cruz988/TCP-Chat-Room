@@ -182,11 +182,11 @@ void connect_handle()
                 fflush(stdout);
             }
         }
-        else if(strncmp(temp_buf, "upload ", 7) == 0)
+        else if(strncmp(temp_buf, "push ", 5) == 0)
         {
 
         }
-        else if (strncmp(temp_buf, "download ", 9) == 0)
+        else if (strncmp(temp_buf, "pull ", 5) == 0)
         {
             
         }
