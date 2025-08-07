@@ -76,3 +76,42 @@
 [Wed Aug  6 19:42:47 2025] 私聊: bbb -> ccc: bbb: 222
 [Wed Aug  6 19:42:53 2025] 私聊: ccc -> aaa: ccc: 111
 [Wed Aug  6 19:42:58 2025] 私聊: bbb -> aaa: bbb: 555
+[Thu Aug  7 17:02:21 2025] 聊天室服务器启动
+[Thu Aug  7 17:03:45 2025] 聊天室服务器启动
+[Thu Aug  7 17:05:06 2025] 聊天室服务器启动
+[Thu Aug  7 17:07:05 2025] 聊天室服务器启动
+[Thu Aug  7 17:07:59 2025] 加入了聊天室
+[Thu Aug  7 17:08:14 2025] : ???
+[Thu Aug  7 17:07:59 2025] 退出了聊天室
+[Thu Aug  7 17:15:32 2025] 聊天室服务器启动
+[Thu Aug  7 17:15:39 2025]hzl 加入了聊天室
+[Thu Aug  7 17:16:11 2025] hzl: hello
+[Thu Aug  7 17:19:11 2025]MeiMei 加入了聊天室
+[Thu Aug  7 17:19:24 2025]Lily 加入了聊天室
+[Thu Aug  7 17:20:09 2025] 当前群聊人数已经到达上限
+[Thu Aug  7 17:21:41 2025] hzl: hello
+[Thu Aug  7 17:21:48 2025] 私聊: hzl -> MeiMei: hzl: hello
+[Thu Aug  7 17:21:59 2025] 私聊: hzl -> Lily: hzl: 11123123
+[Thu Aug  7 17:22:17 2025] 私聊: MeiMei -> Lily: MeiMei: 888888888888888888
+[Thu Aug  7 17:22:29 2025] 私聊: Lily -> hzl: Lily: 666666666666666666
+[Thu Aug  7 17:22:32 2025] Lily: 3432rfg
+[Thu Aug  7 17:22:34 2025] MeiMei: f23rbt
+[Thu Aug  7 17:22:36 2025] hzl: sbrd
+[Thu Aug  7 17:30:38 2025] 聊天室服务器启动
+[Thu Aug  7 17:31:09 2025] 聊天室服务器启动
+[Thu Aug  7 17:31:23 2025]hzl 加入了聊天室
+[Thu Aug  7 17:33:47 2025] 聊天室服务器启动
+[Thu Aug  7 17:34:02 2025]hzl 加入了聊天室
+[Thu Aug  7 17:37:33 2025]wx 加入了聊天室
+[Thu Aug  7 17:38:17 2025]aaa 加入了聊天室
+[Thu Aug  7 17:38:23 2025] 私聊: hzl -> aaa: hzl: 111
+[Thu Aug  7 17:38:29 2025] 私聊: hzl -> wx: hzl: 111111
+[Thu Aug  7 17:38:32 2025] hzl: 111111
+[Thu Aug  7 17:38:34 2025] hzl: 11111
+[Thu Aug  7 17:38:36 2025] hzl: 11112213123
+[Thu Aug  7 17:38:41 2025] 私聊: wx -> hzl: wx: 111
+[Thu Aug  7 17:38:50 2025] 私聊: aaa -> hzl: aaa: 255525255
+[Thu Aug  7 17:34:02 2025]hzl 退出了聊天室
+[Thu Aug  7 17:39:05 2025] 私聊失败: wx -> hzl(用户已下线或不存在)
+[Thu Aug  7 17:37:33 2025]wx 退出了聊天室
+[Thu Aug  7 17:38:17 2025]aaa 退出了聊天室

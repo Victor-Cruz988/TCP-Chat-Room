@@ -13,8 +13,11 @@
 #include <pthread.h>
 #include <time.h>
 #include <errno.h>
+#include <sqlite3.h>
 #include "public.h"
 
+
+#define DB_PATH "../data/user.db"
 
 // 消息类型
 enum MSGTYPE

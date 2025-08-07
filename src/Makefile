@@ -1,6 +1,7 @@
 # 编译器设置
 CC = gcc
 CFLAGS = -Wall -I../include
+LDFLAGS = -lsqlite3 -lpthread
 
 # 目录设置
 SRCDIR = .
@@ -21,11 +22,13 @@ all: $(BINDIR)/server $(BINDIR)/client
 
 # 编译 server
 $(BINDIR)/server: $(SERVER_OBJS)
-	$(CC) $(CFLAGS) -o $@ $^
+	@mkdir -p $(BINDIR)
+	$(CC) -o $@ $^ $(LDFLAGS)
 
 # 编译 client
 $(BINDIR)/client: $(CLIENT_OBJS)
-	$(CC) $(CFLAGS) -o $@ $^
+	@mkdir -p $(BINDIR)
+	$(CC) -o $@ $^ $(LDFLAGS)
 
 # 编译规则：将 ../data/lib/xxx.o 依赖到当前目录下的 xxx.c
 $(OBJDIR)/%.o: %.c
@@ -35,3 +38,6 @@ $(OBJDIR)/%.o: %.c
 # 清理目标
 clean:
 	rm -f $(OBJDIR)/*.o $(BINDIR)/server $(BINDIR)/client
+
+# 声明伪目标
+.PHONY: all clean

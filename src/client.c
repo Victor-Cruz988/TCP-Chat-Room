@@ -63,7 +63,7 @@ void* recv_pthread(void* arg)
                 close(sockfd);
                 exit(1);
             }
-            
+
             // 根据消息类型显示不同的格式
             if (type == PRIV_MSG)
             {
@@ -104,10 +104,10 @@ void connect_handle()
     snprintf(send_buf, sizeof(send_buf), "%4d%4d%s", len, type, temp_buf);
     //把进入聊天室的消息发送给服务端，服务端进行转发和记录
     write(sockfd, send_buf, strlen(send_buf));
-    
+
     printf(">");
     fflush(stdout);
-    
+
     while (1)
     {
         len = -1, type = -1;
@@ -127,7 +127,7 @@ void connect_handle()
             fflush(stdout);
             continue;
         }
-        
+
         //如果输入的信息是: quit
         if (strncmp(temp_buf, "quit", 4) == 0)
         {
@@ -156,21 +156,21 @@ void connect_handle()
                 *space_pos = '\0';  // 分割字符串
                 char* target_user = temp_buf + 1;  // 跳过@符号
                 char* message = space_pos + 1;
-                
+
                 // 创建完整的私聊消息
                 char private_message[504] = { 0 };
                 snprintf(private_message, sizeof(private_message), "%s: %s", name, message);
-                
+
                 // 创建发送缓冲区，格式: 目标用户名:消息内容
                 char full_message[512] = { 0 };
                 snprintf(full_message, sizeof(full_message), "%s:%s", target_user, private_message);
-                
+
                 len = strlen(full_message);
                 type = PRIV_MSG;
-                
+
                 snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", len, type, full_message);
                 write(sockfd, send_buf, len + 8);
-                
+
                 printf("[私聊] 发送给 %s: %s\n", target_user, message);
                 printf(">");
                 fflush(stdout);
@@ -182,15 +182,15 @@ void connect_handle()
                 fflush(stdout);
             }
         }
-        else if(strncmp(temp_buf, "push ", 5) == 0)
+        else if (strncmp(temp_buf, "push ", 5) == 0)
         {
 
         }
         else if (strncmp(temp_buf, "pull ", 5) == 0)
         {
-            
+
         }
-        
+
 
         //普通消息
         else
@@ -198,7 +198,7 @@ void connect_handle()
             // 如:如果输入的信息是: hello
             // 把"XXX:hello"的消息发送给服务端  消息类型: MSGDATA
             char buf[800] = { 0 }; // 减小缓冲区以确保有足够空间
-            
+
             snprintf(buf, sizeof(buf), "%s: %s", name, temp_buf);
             //消息头
             len = strlen(buf);
@@ -207,41 +207,176 @@ void connect_handle()
             snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", len, type, buf);
             //把普通消息发送给服务端，服务端进行转发和记录
             write(sockfd, send_buf, strlen(send_buf));
-            
+
             printf(">");
             fflush(stdout);
         }
     }
 }
 
+int callback(void* arg, int column_num, char** column_value, char** column_name)
+{
+    int* found = (int*)arg;
+    *found = 1;  // 找到匹配的用户
+    return 0;
+}
+
+void register_account(sqlite3* db)
+{
+    char* errMSG = 0;
+
+    char name[30] = { 0 };
+    char passwd[30] = { 0 };
+    char passwd_confirm[30] = { 0 };
+
+    printf("请输入用户名: ");
+    // fgets(name, sizeof(name) - 1, stdin);
+    scanf("%s", name);
+    while (1)
+    {
+        memset(passwd, 0, sizeof(passwd));
+        memset(passwd_confirm, 0, sizeof(passwd_confirm));
+
+        printf("请输入密码: ");
+        // fgets(passwd, sizeof(passwd) - 1, stdin);
+        scanf("%s", passwd);
+        printf("请确认密码: ");
+        // fgets(passwd_confirm, sizeof(passwd_confirm) - 1, stdin);
+        scanf("%s", passwd_confirm);
+
+
+        if (strcmp(passwd, passwd_confirm) == 0)
+        {
+            char write_command[200];
+            sprintf(write_command, "INSERT INTO t_user VALUES('%s', '%s');", name, passwd);
+            int rc = sqlite3_exec(db, write_command, NULL, NULL, &errMSG);
+            if (rc != SQLITE_OK)
+            {
+                fprintf(stderr, "SQL error: %s\n", errMSG);
+                sqlite3_free(errMSG);
+                return;
+            }
+            else
+            {
+                printf("\n用户注册成功!\n");
+                break;
+            }
+
+        }
+        else
+        {
+            printf("\n两次输入的密码不一致!\n");
+            continue;
+        }
+    }
+}
+
+void login_account(sqlite3* db)
+{
+    char* zErrMsg = 0;
+    char username[30] = { 0 };  // 使用局部变量避免冲突
+    char passwd[30] = { 0 };
+
+    while (1)
+    {
+        memset(username, 0, sizeof(username));
+        memset(passwd, 0, sizeof(passwd));
+
+        printf("请输入用户名: ");
+        scanf("%s", username);
+        printf("请输入密码: ");
+        scanf("%s", passwd);
+
+        // 构建查询语句，同时验证用户名和密码
+        char sql_command[200];
+        sprintf(sql_command, "SELECT * FROM t_user WHERE username='%s' AND password='%s';", username, passwd);
+
+        int found = 0;
+        int rc = sqlite3_exec(db, sql_command, callback, (void*)&found, &zErrMsg);
+        if (rc != SQLITE_OK)
+        {
+            fprintf(stderr, "SQL error: %s\n", zErrMsg);
+            sqlite3_free(zErrMsg);
+            return;
+        }
+
+        if (found)
+        {
+            printf("登录成功!\n");
+            
+            //将用户名复制到全局变量
+            strcpy(name, username);
+            
+            //输出一些提示信息
+            printf("\n============================\n");
+            printf("  欢迎 %s 加入本聊天室\n", name);
+            printf("  输入 quit 可以退出聊天室\n");
+            printf("  输入 @用户名 即可私聊对方\n");
+            printf("============================\n\n");
+
+            //连接服务端
+            init_client(10086);
+
+            //连接成功后立即发送用户名给服务器
+            char send_buf[100] = { 0 };
+            int len = strlen(name) + 5; // "USER:" + name 的长度
+            snprintf(send_buf, sizeof(send_buf), "%04d%04dUSER:%s", len, REG_MSG, name);
+            write(sockfd, send_buf, len + 8);
+
+            //进入群聊之后，开始接收群聊信息并且可以发送信息
+            connect_handle();
+            break;
+        }
+        else
+        {
+            printf("帐号或密码错误!\n");
+            continue;
+        }
+    }
+}
+
 int main(int argc, char const* argv[])
 {
-    //输入用户名
-    printf("请输入你的用户名: ");
-    fflush(stdout);
-    scanf("%s", name);
-    getchar(); // 清除输入缓冲区中的换行符
+    sqlite3* db;
+    int rc = 0;
+    int op;
 
-    //输出一些提示信息
-    printf("\n========================\n");
-    printf("欢迎 %s 加入XXX聊天室\n", name);
-    printf("输入 quit 可以退出聊天室\n");
-    printf("输入 @用户名 即可私聊对方\n");
-    printf("========================\n\n");
+    rc = sqlite3_open(DB_PATH, &db);
+    if (rc)
+    {
+        fprintf(stderr, "Can't open database: %s\n", sqlite3_errmsg(db));
+        sqlite3_close(db);
+        return (1);
+    }
 
-    //连接服务端
-    init_client(10086);
+    while (1)
+    {
+        printf("================\n");
+        printf("    1、注册\n");
+        printf("    2、登录\n");
+        printf("    3、退出\n");
+        printf("================\n");
 
-    //连接成功后立即发送用户名给服务器
-    char send_buf[100] = {0};
-    int len = strlen(name) + 5; // "USER:" + name 的长度
-    snprintf(send_buf, sizeof(send_buf), "%04d%04dUSER:%s", len, REG_MSG, name);
-    write(sockfd, send_buf, len + 8);
-
-    //进入群聊之后，开始接收群聊信息并且可以发送信息
-    connect_handle();
+        scanf("%d", &op);
+        switch (op)
+        {
+        case 1:
+            register_account(db);
+            break;
+        case 2:
+            login_account(db);
+            break;
+        case 3:
+            sqlite3_close(db);
+            return 0;
+        default:
+            printf("请选择一个正确的选项\n");
+            break;
+        }
+    }
 
     //断开连接
+    sqlite3_close(db);
     close(sockfd);
 
     return 0;
