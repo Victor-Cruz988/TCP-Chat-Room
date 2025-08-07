@@ -96,7 +96,7 @@ void connect_handle()
     time_str[strlen(time_str) - 1] = '\0';  //去除换行符
 
     //封装消息体
-    sprintf(temp_buf, "[%s]%s 加入了聊天室", time_str, name);
+    sprintf(temp_buf, "[%s] %s 加入了聊天室", time_str, name);
     //消息头
     len = strlen(temp_buf);
     type = REG_MSG;
@@ -133,8 +133,8 @@ void connect_handle()
         {
             //把"XXX退出聊天室"的消息发送给服务端  消息类型: MSGQUIT
             memset(temp_buf, 0, sizeof(temp_buf));
-            //消息体 - 不包含时间戳
-            snprintf(temp_buf, sizeof(temp_buf), "[%s]%s 退出了聊天室", time_str, name);
+            //消息体
+            snprintf(temp_buf, sizeof(temp_buf), "[%s] %s 退出了聊天室", time_str, name);
             //消息头
             len = strlen(temp_buf);
             type = QUIT_MSG; //退出消息

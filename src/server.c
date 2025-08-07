@@ -81,7 +81,7 @@ void* server_pthread(void* arg)
         // 解析消息头
         sscanf(temp_buf, "%4d%4d", &len, &type);
 
-        //退出消息，则发送一条推出消息后退出聊天室
+        //退出消息，则发送一条退出消息后退出聊天室
         if (type == QUIT_MSG)
         {
             memset(temp_buf, 0, sizeof(temp_buf)); //清空tempbuf
@@ -178,7 +178,7 @@ void* server_pthread(void* arg)
                         {
                             target_exists = 1;
                         }
-                    }                    
+                    }
                     // 找到发送者的用户名
                     if (clients[i].user_fd == confd)
                     {
