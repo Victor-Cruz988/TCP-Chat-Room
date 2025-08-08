@@ -45,6 +45,89 @@ void server_init(int port)
     write_log("聊天室服务器启动");
 }
 
+void* file_transfer_thread(void* arg)
+{
+    pthread_detach(pthread_self()); // 设置为分离线程
+
+    // 解析传入的参数字符串：客户端fd:文件名:文件路径:文件大小
+    char* param_str = (char*)arg;
+    char* token;
+    char* saveptr;
+
+    // 解析客户端fd
+    token = strtok_r(param_str, ":", &saveptr);
+    int confd = atoi(token);
+
+    // 解析文件名
+    token = strtok_r(NULL, ":", &saveptr);
+    char filename[256];
+    strncpy(filename, token, sizeof(filename) - 1);
+    filename[sizeof(filename) - 1] = '\0';
+
+    // 解析文件路径
+    token = strtok_r(NULL, ":", &saveptr);
+    char filepath[512];
+    strncpy(filepath, token, sizeof(filepath) - 1);
+    filepath[sizeof(filepath) - 1] = '\0';
+
+    // // 解析文件大小
+    // token = strtok_r(NULL, ":", &saveptr);
+    // long file_size = atol(token);
+
+    int fd = open(filepath, O_RDONLY);
+    if (fd == -1)
+    {
+        printf("文件读取失败: %s\n", filepath);
+        free(param_str);
+        pthread_exit(NULL);
+    }
+
+    char client_name[32] = "未知用户";
+    for (int i = 0; i < size; i++)
+    {
+        if (clients[i].user_fd == confd && strlen(clients[i].user_name) > 0)
+        {
+            strncpy(client_name, clients[i].user_name, sizeof(client_name) - 1);
+            client_name[sizeof(client_name) - 1] = '\0';
+            break;
+        }
+    }
+
+
+    char send_buf[1024] = { 0 };
+    char read_buf[1016] = { 0 };
+    int ret = -1;
+
+    //先发送文件名
+    int len = strlen(filename);
+    int type = FILENAME;
+    snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", len, type, filename);
+    write(confd, send_buf, len + 8);
+
+    printf("开始向用户 %s 发送文件 %s\n", client_name, filename);
+    while (1)
+    {
+        memset(send_buf, 0, sizeof(send_buf));
+        memset(read_buf, 0, sizeof(read_buf));
+
+        ret = read(fd, read_buf, sizeof(read_buf));
+        sprintf(send_buf, "%4d%4d", ret, FILEDATA);
+
+        memcpy(send_buf+8, read_buf, ret);
+        write(confd, send_buf, ret + 8);
+
+        if (ret == 0)
+            break;
+    }
+    close(fd);
+
+    memset(read_buf, 0, sizeof(read_buf));
+    snprintf(read_buf, sizeof(read_buf), "文件 %s -> %s 传输完成\n", filename, client_name);
+
+    free(param_str);
+    pthread_exit(NULL);
+}
+
 /**
  * 处理客户端连接的线程函数
  * @param arg 客户端连接套接字描述符
@@ -219,11 +302,89 @@ void* server_pthread(void* arg)
             }
         }
 
-        //传文件
+        //从服务端拉取文件
         else if (type == FILE_PULL)
         {
+            memset(temp_buf, 0, sizeof(temp_buf));
 
+            ret = readn(confd, temp_buf, len);
+            if (ret <= 0)
+            {
+                clear_clientfd(confd);
+                pthread_exit(NULL);
+            }
+
+            // temp_buf 现在包含请求的文件名
+            char filename[256];
+            strncpy(filename, temp_buf, sizeof(filename) - 1);
+            filename[sizeof(filename) - 1] = '\0';
+
+            // 构建完整的文件路径
+            char filepath[512];
+            snprintf(filepath, sizeof(filepath), "%s/%s", FILEPATH, filename);
+
+            printf("客户端(fd:%d)请求下载文件: %s\n", confd, filename);
+
+            // 检查文件是否存在
+            struct stat file_stat;
+            if (stat(filepath, &file_stat) == -1)
+            {
+                // 文件不存在，发送错误消息
+                char error_msg[300];
+                snprintf(error_msg, sizeof(error_msg), "ERROR:文件'%s'不存在", filename);
+
+                int error_len = strlen(error_msg);
+                snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", error_len, FILE_PULL, error_msg);
+                write(confd, send_buf, error_len + 8);
+
+                printf("文件不存在: %s\n", filepath);
+
+                // 记录日志
+                char log_msg[512];
+                snprintf(log_msg, sizeof(log_msg), "文件下载失败: %s (文件不存在)", filename);
+                write_log(log_msg);
+                continue;
+            }
+
+
+            // 创建传输线程参数字符串
+            char* param_str = malloc(1024);
+            if (param_str == NULL)
+            {
+                char error_msg[256];
+                snprintf(error_msg, sizeof(error_msg), "ERROR:服务器内存不足，无法处理文件传输");
+
+                int error_len = strlen(error_msg);
+                snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", error_len, FILE_PULL, error_msg);
+                write(confd, send_buf, error_len + 8);
+
+                printf("内存分配失败\n");
+                continue;
+            }
+
+            // 格式：客户端fd:文件名:文件路径:文件大小
+            snprintf(param_str, 1024, "%d:%s:%s:%ld", confd, filename, filepath, file_stat.st_size);
+
+            // 创建文件传输线程
+            pthread_t transfer_thread;
+            if (pthread_create(&transfer_thread, NULL, file_transfer_thread, param_str) != 0)
+            {
+                char error_msg[256];
+                snprintf(error_msg, sizeof(error_msg), "ERROR:服务器忙，无法创建传输线程");
+
+                int error_len = strlen(error_msg);
+                snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", error_len, FILE_PULL, error_msg);
+                write(confd, send_buf, error_len + 8);
+
+                printf("创建传输线程失败: %s\n", filename);
+                free(param_str);
+                continue;
+            }
+
+            printf("为文件 %s 创建传输线程成功\n", filename);
         }
+
+
         else if (type == FILE_PUSH)
         {
 

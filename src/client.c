@@ -35,6 +35,8 @@ void* recv_pthread(void* arg)
 
     char buf[1024] = { 0 }; // 增大缓冲区
     int len = -1, type = -1, ret = -1;
+    int pull_fd = -1;
+    int pull_ret = -1;
     while (1)
     {
         len = -1;
@@ -75,6 +77,79 @@ void* recv_pthread(void* arg)
             }
             printf(">");
             fflush(stdout);
+        }
+        else if (type == FILE_PULL)
+        {
+            memset(buf, 0, sizeof(buf));
+
+            // 读取响应消息
+            ret = readn(sockfd, buf, len);
+            if (ret <= 0)
+            {
+                close(sockfd);
+                exit(1);
+            }
+
+            // 检查是否是错误消息（以"ERROR:"开头）
+            if (strncmp(buf, "ERROR:", 6) == 0)
+            {
+                printf("[系统] %s\n", buf + 6);  // 显示错误信息，跳过"ERROR:"前缀
+
+            }
+            printf(">");
+            fflush(stdout);
+        }
+
+        else if (type == FILENAME)
+        {
+            memset(buf, 0, sizeof(buf));
+
+            // 读取响应消息
+            pull_ret = readn(sockfd, buf, len);
+            if (ret <= 0)
+            {
+                close(sockfd);
+                exit(1);
+            }
+
+            printf("[系统] 开始接收文件: %s \n", buf);
+
+            // 构建完整的文件路径
+            char filepath[1200];
+            snprintf(filepath, sizeof(filepath), "%s/%s", DOWNLOAD_PATH, buf);
+
+            // 创建文件
+            pull_fd = open(filepath, O_RDWR | O_CREAT | O_TRUNC, 0777);
+            if (pull_fd == -1)
+            {
+                perror("创建文件失败");
+                continue;
+            }
+            printf(">");
+            fflush(stdout);
+        }
+        else if (type == FILEDATA)
+        {
+            // 接收文件数据
+            if (len == 0)
+            {
+                printf("[系统] 文件下载完成\n");
+                close(pull_fd);
+                pull_fd = -1;
+                printf(">");
+                fflush(stdout);
+                continue;
+            }
+            memset(buf, 0, sizeof(buf));
+
+            ret = readn(sockfd, buf, len);
+            pull_ret = write(pull_fd, buf, ret);
+
+            if (pull_ret < 0)
+            {
+                printf("[系统]文件下载失败\n");
+                break;
+            }
         }
     }
 }
@@ -120,16 +195,16 @@ void connect_handle()
         temp_buf[strcspn(temp_buf, "\n")] = '\0';
         printf("\033[1A\033[2K"); // 清除上一行
 
+        // 什么都没输入，继续等待
         if (strlen(temp_buf) == 0)
         {
-            // 什么都没输入，继续等待
             printf(">");
             fflush(stdout);
             continue;
         }
 
         //如果输入的信息是: quit
-        if (strncmp(temp_buf, "quit", 4) == 0)
+        else if (strncmp(temp_buf, "quit", 4) == 0)
         {
             //把"XXX退出聊天室"的消息发送给服务端  消息类型: MSGQUIT
             memset(temp_buf, 0, sizeof(temp_buf));
@@ -147,7 +222,9 @@ void connect_handle()
             close(sockfd);
             exit(0);
         }
-        else if (temp_buf[0] == '@')  // 私聊消息
+
+        // 私聊消息
+        else if (temp_buf[0] == '@')
         {
             // 解析 @用户名 消息内容
             char* space_pos = strchr(temp_buf, ' ');
@@ -182,11 +259,63 @@ void connect_handle()
                 fflush(stdout);
             }
         }
-        else if (strncmp(temp_buf, "push ", 5) == 0)
+
+        //查看文件列表
+        else if (strncmp(temp_buf, "ls", 2) == 0)
+        {
+            DIR* file_dirp = opendir(FILEPATH);
+            if (file_dirp == NULL)
+            {
+                perror("open files error");
+                continue;
+            }
+            printf("文件列表:\n");
+            struct dirent* entry;
+            while ((entry = readdir(file_dirp)) != NULL)
+            {
+                // 忽略 "." 和 ".."
+                if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
+                    continue;
+                printf("-%s\n", entry->d_name);
+            }
+            printf(">");
+            fflush(stdout);
+        }
+
+        else if (strncmp(temp_buf, "pull ", 5) == 0)
         {
 
+            char* filename = temp_buf + 5;  // 跳过"pull "
+
+            // 去除文件名中的空格和换行符
+            char* end = filename + strlen(filename) - 1;
+            while (end > filename && (*end == ' ' || *end == '\n' || *end == '\r'))
+            {
+                *end = '\0';
+                end--;
+            }
+
+            if (strlen(filename) == 0)
+            {
+                printf("请指定要下载的文件名: pull 文件名\n");
+                printf(">");
+                fflush(stdout);
+                continue;
+            }
+
+            // 发送文件请求
+            len = strlen(filename);
+            type = FILE_PULL;
+            snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", len, type, filename);
+            write(sockfd, send_buf, len + 8);
+
+            printf("正在请求下载文件: %s\n", filename);
+            printf(">");
+            fflush(stdout);
         }
-        else if (strncmp(temp_buf, "pull ", 5) == 0)
+
+
+        else if (strncmp(temp_buf, "push ", 5) == 0)
         {
 
         }
@@ -303,10 +432,10 @@ void login_account(sqlite3* db)
         if (found)
         {
             printf("登录成功!\n");
-            
+
             //将用户名复制到全局变量
             strcpy(name, username);
-            
+
             //输出一些提示信息
             printf("\n============================\n");
             printf("  欢迎 %s 加入本聊天室\n", name);

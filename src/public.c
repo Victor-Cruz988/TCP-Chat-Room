@@ -53,12 +53,12 @@ int readn(int confd, char* buf, int len)
  */
 void write_log(const char* message)
 {
-    FILE* log_file = fopen("../data/log.txt", "a");
+    FILE* log_file = fopen("../data/active.log", "a");
     if (log_file == NULL)
     {
         // 如果目录不存在，创建目录
         system("mkdir -p ../data");
-        log_file = fopen("../data/log.txt", "a");
+        log_file = fopen("../data/active.log", "a");
         if (log_file == NULL)
         {
             perror("无法创建日志文件");
@@ -70,6 +70,11 @@ void write_log(const char* message)
     time(&now_time);
     char* time_str = ctime(&now_time);
     time_str[strlen(time_str) - 1] = '\0'; // 去掉换行符
+
+    // struct tm* tm_info = localtime(&now_time);
+    // char time_str[20] = { 0 };
+    // //time_str[strlen(time_str) - 1] = '\0'; // 去掉换行符
+    // strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", tm_info);
 
     // 写入时间戳和消息
     /* 如果消息已经包含时间戳，则不再添加 */
