@@ -113,7 +113,7 @@ void* file_transfer_thread(void* arg)
         ret = read(fd, read_buf, sizeof(read_buf));
         sprintf(send_buf, "%4d%4d", ret, FILEDATA);
 
-        memcpy(send_buf+8, read_buf, ret);
+        memcpy(send_buf + 8, read_buf, ret);
         write(confd, send_buf, ret + 8);
 
         if (ret == 0)
@@ -122,7 +122,9 @@ void* file_transfer_thread(void* arg)
     close(fd);
 
     memset(read_buf, 0, sizeof(read_buf));
-    snprintf(read_buf, sizeof(read_buf), "文件 %s -> %s 传输完成\n", filename, client_name);
+    snprintf(read_buf, sizeof(read_buf), "文件 %s -> %s 传输完成", filename, client_name);
+    printf("%s\n", read_buf);
+    write_log(read_buf);
 
     free(param_str);
     pthread_exit(NULL);
@@ -387,7 +389,133 @@ void* server_pthread(void* arg)
 
         else if (type == FILE_PUSH)
         {
+            memset(temp_buf, 0, sizeof(temp_buf));
 
+            ret = readn(confd, temp_buf, len);
+            if (ret <= 0)
+            {
+                clear_clientfd(confd);
+                pthread_exit(NULL);
+            }
+
+            // temp_buf 现在包含要上传的文件名
+            char filename[256];
+            strncpy(filename, temp_buf, sizeof(filename) - 1);
+            filename[sizeof(filename) - 1] = '\0';
+
+            printf("客户端(fd:%d)请求上传文件: %s\n", confd, filename);
+
+            // 构建完整的文件路径
+            char filepath[512];
+            snprintf(filepath, sizeof(filepath), "%s/%s", FILEPATH, filename);
+
+            // 检查文件是否已存在
+            struct stat file_stat;
+            if (stat(filepath, &file_stat) == 0)
+            {
+                printf("文件已存在，将被覆盖: %s\n", filename);
+            }
+
+            // 创建文件
+            int file_fd = open(filepath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            if (file_fd == -1)
+            {
+                printf("文件创建失败: %s\n", filepath);
+                char error_msg[256];
+                snprintf(error_msg, sizeof(error_msg), "ERROR:服务器无法创建文件");
+                int error_len = strlen(error_msg);
+                snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", error_len, FILE_PUSH, error_msg);
+                write(confd, send_buf, error_len + 8);
+                continue;
+            }
+
+            // 获取客户端用户名
+            char client_name[32] = "未知用户";
+            for (int i = 0; i < size; i++)
+            {
+                if (clients[i].user_fd == confd && strlen(clients[i].user_name) > 0)
+                {
+                    strncpy(client_name, clients[i].user_name, sizeof(client_name) - 1);
+                    client_name[sizeof(client_name) - 1] = '\0';
+                    break;
+                }
+            }
+
+            // 发送确认消息给客户端
+            char confirm_msg[256];
+            snprintf(confirm_msg, sizeof(confirm_msg), "服务器准备接收文件");
+            int confirm_len = strlen(confirm_msg);
+            snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", confirm_len, FILE_PUSH, confirm_msg);
+            write(confd, send_buf, confirm_len + 8);
+
+            printf("开始接收来自用户 %s 的文件 %s\n", client_name, filename);
+
+            // 直接在这里接收文件数据，不创建新线程
+            char recv_buf[1024] = { 0 };
+            char data_buf[1016] = { 0 };
+            int file_len = -1, file_type = -1;
+
+            while (1)
+            {
+                memset(recv_buf, 0, sizeof(recv_buf));
+                memset(data_buf, 0, sizeof(data_buf));
+
+                // 读取消息头
+                ret = readn(confd, recv_buf, 8);
+                if (ret <= 0)
+                {
+                    printf("文件接收中断: %s\n", filename);
+                    close(file_fd);
+                    break;
+                }
+
+                sscanf(recv_buf, "%4d%4d", &file_len, &file_type);
+
+                if (file_type == FILEDATA)
+                {
+                    if (file_len == 0)
+                    {
+                        // 文件传输完成
+                        printf("文件 %s <- %s 接收完成\n", filename, client_name);
+
+                        // 发送完成消息给客户端
+                        char complete_msg[256];
+                        snprintf(complete_msg, sizeof(complete_msg), "文件上传完成");
+                        int complete_len = strlen(complete_msg);
+                        snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", complete_len, FILE_PUSH, complete_msg);
+                        write(confd, send_buf, complete_len + 8);
+
+                        // 记录日志
+                        char log_msg[512];
+                        snprintf(log_msg, sizeof(log_msg), "文件接收完成: %s <- %s",  filename,client_name);
+                        write_log(log_msg);
+                        break;
+                    }
+
+                    // 读取文件数据
+                    ret = readn(confd, data_buf, file_len);
+                    if (ret <= 0)
+                    {
+                        printf("文件数据读取失败: %s\n", filename);
+                        break;
+                    }
+
+                    // 写入文件
+                    int write_ret = write(file_fd, data_buf, ret);
+                    if (write_ret != ret)
+                    {
+                        printf("文件写入失败: %s (期望:%d, 实际:%d)\n", filename, ret, write_ret);
+                        break;
+                    }
+                }
+                else
+                {
+                    printf("接收到未知消息类型: %d (期望: %d)\n", file_type, FILEDATA);
+                    break;
+                }
+            }
+
+            close(file_fd);
         }
     }
 }

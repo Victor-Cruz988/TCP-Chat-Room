@@ -21,8 +21,8 @@
 
 
 #define DB_PATH "../data/user.db"
-#define FILEPATH "../data/files"
-#define DOWNLOAD_PATH "../data/download"
+#define FILEPATH "../data/files"            //服务端文件地址
+#define DOWNLOAD_PATH "../data/download"    //文件下载地址（本地地址）
 
 
 // 消息类型

@@ -27,6 +27,62 @@ void init_client(int port)
     }
 }
 
+void* file_upload_thread(void* arg)
+{
+    pthread_detach(pthread_self());
+
+    char* filepath = (char*)arg;
+    
+    // 等待服务器响应确认消息
+    sleep(1);
+    
+    // 打开文件
+    int fd = open(filepath, O_RDONLY);
+    if (fd == -1)
+    {
+        printf("[系统] 无法打开文件: %s\n", filepath);
+        free(filepath);
+        pthread_exit(NULL);
+    }
+
+    char send_buf[1024] = { 0 };
+    char read_buf[1016] = { 0 };
+    int ret = -1;
+
+    printf("[系统] 开始上传文件数据...\n");
+
+    while (1)
+    {
+        memset(send_buf, 0, sizeof(send_buf));
+        memset(read_buf, 0, sizeof(read_buf));
+
+        ret = read(fd, read_buf, sizeof(read_buf));
+        if (ret < 0)
+        {
+            printf("[系统] 文件读取失败\n");
+            break;
+        }
+
+        // 发送文件数据
+        sprintf(send_buf, "%4d%4d", ret, FILEDATA);
+        if (ret > 0)
+        {
+            memcpy(send_buf + 8, read_buf, ret);
+        }
+        write(sockfd, send_buf, ret + 8);
+
+        if (ret == 0) // 文件读取完毕
+        {
+            printf("[系统] 文件数据发送完成\n");
+            break;
+        }
+    }
+
+    close(fd);
+    free(filepath);
+    pthread_exit(NULL);
+}
+
 //接收转发信息线程函数
 void* recv_pthread(void* arg)
 {
@@ -100,6 +156,31 @@ void* recv_pthread(void* arg)
             fflush(stdout);
         }
 
+        else if (type == FILE_PUSH)
+        {
+            memset(buf, 0, sizeof(buf));
+
+            // 读取响应消息
+            ret = readn(sockfd, buf, len);
+            if (ret <= 0)
+            {
+                close(sockfd);
+                exit(1);
+            }
+
+            // 检查消息类型
+            if (strncmp(buf, "ERROR:", 6) == 0)
+            {
+                printf("[系统] %s\n", buf + 6);  // 显示错误信息
+            }
+            else
+            {
+                printf("[系统] %s\n", buf);
+            }
+            printf(">");
+            fflush(stdout);
+        }
+
         else if (type == FILENAME)
         {
             memset(buf, 0, sizeof(buf));
@@ -152,6 +233,7 @@ void* recv_pthread(void* arg)
             }
         }
     }
+    return NULL;
 }
 
 void connect_handle()
@@ -263,20 +345,55 @@ void connect_handle()
         //查看文件列表
         else if (strncmp(temp_buf, "ls", 2) == 0)
         {
-            DIR* file_dirp = opendir(FILEPATH);
-            if (file_dirp == NULL)
+            //查看服务端文件列表
+            if (strncmp(temp_buf, "ls -s", 5) == 0)
             {
-                perror("open files error");
-                continue;
-            }
-            printf("文件列表:\n");
-            struct dirent* entry;
-            while ((entry = readdir(file_dirp)) != NULL)
-            {
-                // 忽略 "." 和 ".."
-                if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
+                printf("----输入“push 文件名”来下载----\n");
+                DIR* file_dirp = opendir(FILEPATH);
+                if (file_dirp == NULL)
+                {
+                    perror("open files error");
                     continue;
-                printf("-%s\n", entry->d_name);
+                }
+                printf("<服务端>文件列表:\n");
+                struct dirent* entry;
+                while ((entry = readdir(file_dirp)) != NULL)
+                {
+                    // 忽略 "." 和 ".."
+                    if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
+                        continue;
+                    printf("-%s\n", entry->d_name);
+                }
+
+            }
+            else if (strncmp(temp_buf, "ls -l", 5) == 0)
+            {
+                printf("----输入“push 文件名”来上传----\n");
+                DIR* file_dirp = opendir(DOWNLOAD_PATH);
+                if (file_dirp == NULL)
+                {
+                    perror("open files error");
+                    continue;
+                }
+                printf("-本地-文件列表:\n");
+                struct dirent* entry;
+                while ((entry = readdir(file_dirp)) != NULL)
+                {
+                    // 忽略 "." 和 ".."
+                    if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
+                        continue;
+                    printf("-%s\n", entry->d_name);
+                }
+
+            }
+            else
+            {
+
+                printf("使用 ls 查看文件列表\n");
+                printf("-------------------------\n");
+                printf("ls <-s> 查看服务端文件列表\n");
+                printf("ls <-l> 查看本地文件列表\n");
+                printf("-------------------------\n");
             }
             printf(">");
             fflush(stdout);
@@ -297,7 +414,7 @@ void connect_handle()
 
             if (strlen(filename) == 0)
             {
-                printf("请指定要下载的文件名: pull 文件名\n");
+                printf("使用“pull 文件名”来下载文件\n");
                 printf(">");
                 fflush(stdout);
                 continue;
@@ -315,10 +432,68 @@ void connect_handle()
         }
 
 
-        else if (strncmp(temp_buf, "push ", 5) == 0)
-        {
+       else if (strncmp(temp_buf, "push ", 5) == 0)
+{
+    char* filename = temp_buf + 5;  // 跳过"push "
 
+    // 去除文件名中的空格和换行符
+    char* end = filename + strlen(filename) - 1;
+    while (end > filename && (*end == ' ' || *end == '\n' || *end == '\r'))
+    {
+        *end = '\0';
+        end--;
+    }
+
+    if (strlen(filename) == 0)
+    {
+        printf("使用“push 文件名”来上传文件\n");
+        printf(">");
+        fflush(stdout);
+        continue;
+    }
+
+    // 构建完整的文件路径
+    char filepath[1200];
+    snprintf(filepath, sizeof(filepath), "%s/%s", DOWNLOAD_PATH, filename);
+
+    // 检查文件是否存在
+    struct stat file_stat;
+    if (stat(filepath, &file_stat) == -1)
+    {
+        printf("文件不存在: %s\n", filename);
+        printf(">");
+        fflush(stdout);
+        continue;
+    }
+
+    // 发送文件上传请求
+    len = strlen(filename);
+    type = FILE_PUSH;
+    snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", len, type, filename);
+    write(sockfd, send_buf, len + 8);
+
+    printf("正在请求上传文件: %s\n", filename);
+
+    // 创建上传线程
+    char* filepath_copy = malloc(strlen(filepath) + 1);
+    if (filepath_copy != NULL)
+    {
+        strcpy(filepath_copy, filepath);
+        pthread_t upload_thread;
+        if (pthread_create(&upload_thread, NULL, file_upload_thread, filepath_copy) != 0)
+        {
+            printf("[系统] 创建上传线程失败\n");
+            free(filepath_copy);
         }
+    }
+    else
+    {
+        printf("[系统] 内存分配失败\n");
+    }
+
+    printf(">");
+    fflush(stdout);
+}
 
 
         //普通消息
