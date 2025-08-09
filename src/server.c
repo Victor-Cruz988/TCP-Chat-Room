@@ -217,7 +217,20 @@ void* server_pthread(void* arg)
                     {
                         strncpy(clients[i].user_name, username, sizeof(clients[i].user_name) - 1);
                         clients[i].user_name[sizeof(clients[i].user_name) - 1] = '\0';
-                        printf("用户 %s(fd:%d) 加入成功\n", username, confd);
+                        
+                        // 检查是否为管理员（用户名前5个字符为admin）
+                        if (strncmp(username, "admin", 5) == 0)
+                        {
+                            clients[i].is_admin = 1;
+                            printf("管理员 %s(fd:%d) 加入成功\n", username, confd);
+                        }
+                        else
+                        {
+                            clients[i].is_admin = 0;
+                            printf("用户 %s(fd:%d) 加入成功\n", username, confd);
+                        }
+                        
+                        clients[i].is_banned = 0; // 初始化为未被禁言
                         break;
                     }
                 }
@@ -226,6 +239,27 @@ void* server_pthread(void* arg)
             }
 
             first_message = 0; // 确保后续消息不再检查用户名
+
+            // 检查发送者是否被禁言
+            int is_sender_banned = 0;
+            for (int i = 0; i < size; i++)
+            {
+                if (clients[i].user_fd == confd)
+                {
+                    is_sender_banned = clients[i].is_banned;
+                    break;
+                }
+            }
+
+            if (is_sender_banned)
+            {
+                // 发送禁言提示给发送者
+                char ban_msg[256] = "[系统] 您已被禁言";
+                int ban_len = strlen(ban_msg);
+                snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", ban_len, REG_MSG, ban_msg);
+                write(confd, send_buf, ban_len + 8);
+                continue;
+            }
 
             len = strlen(temp_buf); // 修复：重新计算实际字符串长度
             send_message(send_buf, temp_buf, len, REG_MSG); // 修复：使用正确的type值
@@ -242,6 +276,27 @@ void* server_pthread(void* arg)
             {
                 clear_clientfd(confd);
                 pthread_exit(NULL);
+            }
+
+            // 检查发送者是否被禁言
+            int is_sender_banned = 0;
+            for (int i = 0; i < size; i++)
+            {
+                if (clients[i].user_fd == confd)
+                {
+                    is_sender_banned = clients[i].is_banned;
+                    break;
+                }
+            }
+
+            if (is_sender_banned)
+            {
+                // 发送禁言提示给发送者
+                char ban_msg[256] = "[系统] 您已被禁言";
+                int ban_len = strlen(ban_msg);
+                snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", ban_len, REG_MSG, ban_msg);
+                write(confd, send_buf, ban_len + 8);
+                continue;
             }
 
             // 解析私聊消息格式: "目标用户名:消息内容"
@@ -301,6 +356,289 @@ void* server_pthread(void* arg)
                     printf("%s\n", log_msg);
                     write_log(log_msg);
                 }
+            }
+        }
+
+        // 处理禁言命令
+        else if (type == BAN_MSG)
+        {
+            memset(temp_buf, 0, sizeof(temp_buf));
+
+            ret = readn(confd, temp_buf, len);
+            if (ret <= 0)
+            {
+                clear_clientfd(confd);
+                pthread_exit(NULL);
+            }
+
+            // 检查发送者是否为管理员
+            int is_admin = 0;
+            char admin_name[32] = { 0 };
+            for (int i = 0; i < size; i++)
+            {
+                if (clients[i].user_fd == confd)
+                {
+                    is_admin = clients[i].is_admin;
+                    strcpy(admin_name, clients[i].user_name);
+                    break;
+                }
+            }
+
+            if (!is_admin)
+            {
+                // 不是管理员，发送错误消息
+                char error_msg[256] = "[系统] 只有管理员才能使用禁言功能";
+                int error_len = strlen(error_msg);
+                snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", error_len, REG_MSG, error_msg);
+                write(confd, send_buf, error_len + 8);
+                continue;
+            }
+
+            // temp_buf 包含要禁言的用户名
+            char* target_user = temp_buf;
+            int target_found = 0;
+
+            // 查找目标用户并禁言
+            for (int i = 0; i < size; i++)
+            {
+                if (clients[i].user_fd != 0 && strcmp(clients[i].user_name, target_user) == 0)
+                {
+                    if (clients[i].is_admin)
+                    {
+                        // 不能禁言管理员
+                        char error_msg[256] = "[系统] 不能禁言管理员";
+                        int error_len = strlen(error_msg);
+                        snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", error_len, REG_MSG, error_msg);
+                        write(confd, send_buf, error_len + 8);
+                    }
+                    else
+                    {
+                        clients[i].is_banned = 1;
+                        target_found = 1;
+
+                        // 给管理员发送确认消息
+                        char confirm_msg[256];
+                        snprintf(confirm_msg, sizeof(confirm_msg), "[系统] 您已禁言用户 %s", target_user);
+                        int confirm_len = strlen(confirm_msg);
+                        snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", confirm_len, REG_MSG, confirm_msg);
+                        write(confd, send_buf, confirm_len + 8);
+
+                        // 给被禁言用户发送通知
+                        char ban_notify[256];
+                        snprintf(ban_notify, sizeof(ban_notify), "[系统] 您已被管理员 %s 禁言", admin_name);
+                        int notify_len = strlen(ban_notify);
+                        snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", notify_len, REG_MSG, ban_notify);
+                        write(clients[i].user_fd, send_buf, notify_len + 8);
+
+                        // 记录日志
+                        char log_msg[512];
+                        snprintf(log_msg, sizeof(log_msg), "管理员 %s 禁言了用户 %s", admin_name, target_user);
+                        printf("%s\n", log_msg);
+                        write_log(log_msg);
+                    }
+                    break;
+                }
+            }
+
+            if (!target_found)
+            {
+                // 用户不存在
+                char error_msg[256];
+                snprintf(error_msg, sizeof(error_msg), "[系统] 用户 %s 不存在或已离线", target_user);
+                int error_len = strlen(error_msg);
+                snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", error_len, REG_MSG, error_msg);
+                write(confd, send_buf, error_len + 8);
+            }
+        }
+
+        // 处理解除禁言命令
+        else if (type == UNBAN_MSG)
+        {
+            memset(temp_buf, 0, sizeof(temp_buf));
+
+            ret = readn(confd, temp_buf, len);
+            if (ret <= 0)
+            {
+                clear_clientfd(confd);
+                pthread_exit(NULL);
+            }
+
+            // 检查发送者是否为管理员
+            int is_admin = 0;
+            char admin_name[32] = { 0 };
+            for (int i = 0; i < size; i++)
+            {
+                if (clients[i].user_fd == confd)
+                {
+                    is_admin = clients[i].is_admin;
+                    strcpy(admin_name, clients[i].user_name);
+                    break;
+                }
+            }
+
+            if (!is_admin)
+            {
+                // 不是管理员，发送错误消息
+                char error_msg[256] = "[系统] 只有管理员才能使用解除禁言功能";
+                int error_len = strlen(error_msg);
+                snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", error_len, REG_MSG, error_msg);
+                write(confd, send_buf, error_len + 8);
+                continue;
+            }
+
+            // temp_buf 包含要解除禁言的用户名
+            char* target_user = temp_buf;
+            int target_found = 0;
+
+            // 查找目标用户并解除禁言
+            for (int i = 0; i < size; i++)
+            {
+                if (clients[i].user_fd != 0 && strcmp(clients[i].user_name, target_user) == 0)
+                {
+                    clients[i].is_banned = 0;
+                    target_found = 1;
+
+                    // 给管理员发送确认消息
+                    char confirm_msg[256];
+                    snprintf(confirm_msg, sizeof(confirm_msg), "[系统] 您已解除用户 %s 的禁言", target_user);
+                    int confirm_len = strlen(confirm_msg);
+                    snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", confirm_len, REG_MSG, confirm_msg);
+                    write(confd, send_buf, confirm_len + 8);
+
+                    // 给解除禁言用户发送通知
+                    char unban_notify[256];
+                    snprintf(unban_notify, sizeof(unban_notify), "[系统] 您的禁言已被管理员 %s 解除", admin_name);
+                    int notify_len = strlen(unban_notify);
+                    snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", notify_len, REG_MSG, unban_notify);
+                    write(clients[i].user_fd, send_buf, notify_len + 8);
+
+                    // 记录日志
+                    char log_msg[512];
+                    snprintf(log_msg, sizeof(log_msg), "管理员 %s 解除了用户 %s 的禁言", admin_name, target_user);
+                    printf("%s\n", log_msg);
+                    write_log(log_msg);
+                    break;
+                }
+            }
+
+            if (!target_found)
+            {
+                // 用户不存在
+                char error_msg[256];
+                snprintf(error_msg, sizeof(error_msg), "[系统] 用户 %s 不存在或已离线", target_user);
+                int error_len = strlen(error_msg);
+                snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", error_len, REG_MSG, error_msg);
+                write(confd, send_buf, error_len + 8);
+            }
+        }
+
+        // 处理踢出用户命令
+        else if (type == KICK_MSG)
+        {
+            memset(temp_buf, 0, sizeof(temp_buf));
+
+            ret = readn(confd, temp_buf, len);
+            if (ret <= 0)
+            {
+                clear_clientfd(confd);
+                pthread_exit(NULL);
+            }
+
+            // 检查发送者是否为管理员
+            int is_admin = 0;
+            char admin_name[32] = { 0 };
+            for (int i = 0; i < size; i++)
+            {
+                if (clients[i].user_fd == confd)
+                {
+                    is_admin = clients[i].is_admin;
+                    strcpy(admin_name, clients[i].user_name);
+                    break;
+                }
+            }
+
+            if (!is_admin)
+            {
+                // 不是管理员，发送错误消息
+                char error_msg[256] = "[系统] 只有管理员才能踢出用户";
+                int error_len = strlen(error_msg);
+                snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", error_len, REG_MSG, error_msg);
+                write(confd, send_buf, error_len + 8);
+                continue;
+            }
+
+            // temp_buf 包含要踢出的用户名
+            char* target_user = temp_buf;
+            int target_found = 0;
+            int target_fd = -1;
+
+            // 查找目标用户
+            for (int i = 0; i < size; i++)
+            {
+                if (clients[i].user_fd != 0 && strcmp(clients[i].user_name, target_user) == 0)
+                {
+                    if (clients[i].is_admin)
+                    {
+                        // 不能踢出管理员
+                        char error_msg[256] = "[系统] 不能踢出管理员";
+                        int error_len = strlen(error_msg);
+                        snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", error_len, REG_MSG, error_msg);
+                        write(confd, send_buf, error_len + 8);
+                        target_found = 1; // 设置为已找到，避免发送不存在消息
+                    }
+                    else
+                    {
+                        target_found = 1;
+                        target_fd = clients[i].user_fd;
+
+                        // 给管理员发送确认消息
+                        char confirm_msg[256];
+                        snprintf(confirm_msg, sizeof(confirm_msg), "[系统] 您已将 %s 踢出聊天室", target_user);
+                        int confirm_len = strlen(confirm_msg);
+                        snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", confirm_len, REG_MSG, confirm_msg);
+                        write(confd, send_buf, confirm_len + 8);
+
+                        // 给被踢出用户发送通知
+                        char kick_notify[256] = "[系统] 您已被踢出聊天室,1秒后断开连接";
+                        int notify_len = strlen(kick_notify);
+                        snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", notify_len, REG_MSG, kick_notify);
+                        write(target_fd, send_buf, notify_len + 8);
+
+                        // 向其他用户广播踢出消息
+                        char broadcast_msg[256];
+                        snprintf(broadcast_msg, sizeof(broadcast_msg), "[系统] %s 被踢出聊天室", target_user);
+                        int broadcast_len = strlen(broadcast_msg);
+                        for (int j = 0; j < size; j++)
+                        {
+                            if (clients[j].user_fd != 0 && clients[j].user_fd != confd && clients[j].user_fd != target_fd)
+                            {
+                                snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", broadcast_len, REG_MSG, broadcast_msg);
+                                write(clients[j].user_fd, send_buf, broadcast_len + 8);
+                            }
+                        }
+
+                        // 记录日志
+                        char log_msg[512];
+                        snprintf(log_msg, sizeof(log_msg), "管理员 %s 踢出了用户 %s", admin_name, target_user);
+                        printf("%s\n", log_msg);
+                        write_log(log_msg);
+
+                        // 1秒后关闭连接
+                        sleep(1);
+                        clear_clientfd(target_fd);
+                    }
+                    break;
+                }
+            }
+
+            if (!target_found)
+            {
+                // 用户不存在
+                char error_msg[256];
+                snprintf(error_msg, sizeof(error_msg), "[系统] 用户 %s 不存在或已离线", target_user);
+                int error_len = strlen(error_msg);
+                snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", error_len, REG_MSG, error_msg);
+                write(confd, send_buf, error_len + 8);
             }
         }
 
@@ -553,6 +891,8 @@ int main(int argc, char const* argv[])
                 clients[i].user_fd = confd;
                 strcpy(clients[i].user_ip, inet_ntoa(client_addr.sin_addr));
                 strcpy(clients[i].user_name, ""); // 暂时为空，等待客户端发送用户名
+                clients[i].is_admin = 0;    // 初始化为普通用户
+                clients[i].is_banned = 0;   // 初始化为未禁言
 
                 // 创建线程处理连接
                 pthread_t pid;

@@ -32,11 +32,13 @@ enum MSGTYPE
     QUIT_MSG,   // 退出聊天室消息
     PRIV_MSG,   // 私聊消息
     FILE_PULL,  // 文件拉取请求   
-    FILE_PUSH,
+    FILE_PUSH,  // 文件推送请求
     FILENAME,   // 文件传输时->文件名
     FILEDATA,   // 文件数据
+    BAN_MSG,    // 禁言消息
+    UNBAN_MSG,  // 解除禁言消息
+    KICK_MSG,   // 踢出聊天室消息
 };
 
 
 #endif // INCLUDE_H
-

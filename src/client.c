@@ -32,10 +32,10 @@ void* file_upload_thread(void* arg)
     pthread_detach(pthread_self());
 
     char* filepath = (char*)arg;
-    
+
     // 等待服务器响应确认消息
     sleep(1);
-    
+
     // 打开文件
     int fd = open(filepath, O_RDONLY);
     if (fd == -1)
@@ -342,13 +342,79 @@ void connect_handle()
             }
         }
 
+        // 管理员禁言命令
+        else if (strncmp(temp_buf, "ban@", 4) == 0)
+        {
+            char* target_user = temp_buf + 4;  // 跳过"ban@"
+
+            if (strlen(target_user) == 0)
+            {
+                printf("使用“ban@用户名”来禁言用户\n");
+                printf(">");
+                fflush(stdout);
+                continue;
+            }
+
+            len = strlen(target_user);
+            type = BAN_MSG;
+            snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", len, type, target_user);
+            write(sockfd, send_buf, len + 8);
+
+            printf(">");
+            fflush(stdout);
+        }
+
+        // 管理员解除禁言命令
+        else if (strncmp(temp_buf, "unban@", 6) == 0)
+        {
+            char* target_user = temp_buf + 6;  // 跳过"unban@"
+
+            if (strlen(target_user) == 0)
+            {
+                printf("使用“unban@用户名”来解除禁言\n");
+                printf(">");
+                fflush(stdout);
+                continue;
+            }
+
+            len = strlen(target_user);
+            type = UNBAN_MSG;
+            snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", len, type, target_user);
+            write(sockfd, send_buf, len + 8);
+
+            printf(">");
+            fflush(stdout);
+        }
+
+        // 管理员踢出用户命令
+        else if (strncmp(temp_buf, "kick@", 5) == 0)
+        {
+            char* target_user = temp_buf + 5;  // 跳过"kick@"
+            
+            if (strlen(target_user) == 0)
+            {
+                printf("使用“kick@用户名”来踢出用户\n");
+                printf(">");
+                fflush(stdout);
+                continue;
+            }
+
+            len = strlen(target_user);
+            type = KICK_MSG;
+            snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", len, type, target_user);
+            write(sockfd, send_buf, len + 8);
+
+            printf(">");
+            fflush(stdout);
+        }
+
         //查看文件列表
         else if (strncmp(temp_buf, "ls", 2) == 0)
         {
             //查看服务端文件列表
             if (strncmp(temp_buf, "ls -s", 5) == 0)
             {
-                printf("----输入“push 文件名”来下载----\n");
+                printf("----输入“pull 文件名”来下载----\n");
                 DIR* file_dirp = opendir(FILEPATH);
                 if (file_dirp == NULL)
                 {
@@ -432,68 +498,68 @@ void connect_handle()
         }
 
 
-       else if (strncmp(temp_buf, "push ", 5) == 0)
-{
-    char* filename = temp_buf + 5;  // 跳过"push "
-
-    // 去除文件名中的空格和换行符
-    char* end = filename + strlen(filename) - 1;
-    while (end > filename && (*end == ' ' || *end == '\n' || *end == '\r'))
-    {
-        *end = '\0';
-        end--;
-    }
-
-    if (strlen(filename) == 0)
-    {
-        printf("使用“push 文件名”来上传文件\n");
-        printf(">");
-        fflush(stdout);
-        continue;
-    }
-
-    // 构建完整的文件路径
-    char filepath[1200];
-    snprintf(filepath, sizeof(filepath), "%s/%s", DOWNLOAD_PATH, filename);
-
-    // 检查文件是否存在
-    struct stat file_stat;
-    if (stat(filepath, &file_stat) == -1)
-    {
-        printf("文件不存在: %s\n", filename);
-        printf(">");
-        fflush(stdout);
-        continue;
-    }
-
-    // 发送文件上传请求
-    len = strlen(filename);
-    type = FILE_PUSH;
-    snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", len, type, filename);
-    write(sockfd, send_buf, len + 8);
-
-    printf("正在请求上传文件: %s\n", filename);
-
-    // 创建上传线程
-    char* filepath_copy = malloc(strlen(filepath) + 1);
-    if (filepath_copy != NULL)
-    {
-        strcpy(filepath_copy, filepath);
-        pthread_t upload_thread;
-        if (pthread_create(&upload_thread, NULL, file_upload_thread, filepath_copy) != 0)
+        else if (strncmp(temp_buf, "push ", 5) == 0)
         {
-            printf("[系统] 创建上传线程失败\n");
-            free(filepath_copy);
-        }
-    }
-    else
-    {
-        printf("[系统] 内存分配失败\n");
-    }
+            char* filename = temp_buf + 5;  // 跳过"push "
 
-    printf(">");
-    fflush(stdout);
-}
+            // 去除文件名中的空格和换行符
+            char* end = filename + strlen(filename) - 1;
+            while (end > filename && (*end == ' ' || *end == '\n' || *end == '\r'))
+            {
+                *end = '\0';
+                end--;
+            }
+
+            if (strlen(filename) == 0)
+            {
+                printf("使用“push 文件名”来上传文件\n");
+                printf(">");
+                fflush(stdout);
+                continue;
+            }
+
+            // 构建完整的文件路径
+            char filepath[1200];
+            snprintf(filepath, sizeof(filepath), "%s/%s", DOWNLOAD_PATH, filename);
+
+            // 检查文件是否存在
+            struct stat file_stat;
+            if (stat(filepath, &file_stat) == -1)
+            {
+                printf("文件不存在: %s\n", filename);
+                printf(">");
+                fflush(stdout);
+                continue;
+            }
+
+            // 发送文件上传请求
+            len = strlen(filename);
+            type = FILE_PUSH;
+            snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", len, type, filename);
+            write(sockfd, send_buf, len + 8);
+
+            printf("正在请求上传文件: %s\n", filename);
+
+            // 创建上传线程
+            char* filepath_copy = malloc(strlen(filepath) + 1);
+            if (filepath_copy != NULL)
+            {
+                strcpy(filepath_copy, filepath);
+                pthread_t upload_thread;
+                if (pthread_create(&upload_thread, NULL, file_upload_thread, filepath_copy) != 0)
+                {
+                    printf("[系统] 创建上传线程失败\n");
+                    free(filepath_copy);
+                }
+            }
+            else
+            {
+                printf("[系统] 内存分配失败\n");
+            }
+
+            printf(">");
+            fflush(stdout);
+        }
 
 
         //普通消息
@@ -612,8 +678,19 @@ void login_account(sqlite3* db)
             strcpy(name, username);
 
             //输出一些提示信息
-            printf("\n============================\n");
-            printf("  欢迎 %s 加入本聊天室\n", name);
+           printf("\n============================\n");
+            if (strncmp(username, "admin", 5) == 0)
+            {
+                printf("  欢迎管理员 %s 加入本聊天室\n", name);
+                printf("  管理员命令:\n");
+                printf("  ban@用户名   - 禁言用户\n");
+                printf("  unban@用户名 - 解除禁言\n");
+                printf("  kick@用户名  - 踢出用户\n");
+            }
+            else
+            {
+                printf("  欢迎 %s 加入本聊天室\n", name);
+            }
             printf("  输入 quit 可以退出聊天室\n");
             printf("  输入 @用户名 即可私聊对方\n");
             printf("============================\n\n");

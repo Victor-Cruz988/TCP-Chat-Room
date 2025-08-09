@@ -6,6 +6,8 @@ typedef struct user
     char user_name[32];
     int user_fd;
     char user_ip[16];
+    int is_admin;       // 是否为管理员 1-是 0-否
+    int is_banned;      // 是否被禁言 1-是 0-否
 } USER;
 
 extern USER clients[10];
