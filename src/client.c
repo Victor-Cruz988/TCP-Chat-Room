@@ -2,6 +2,7 @@
 
 int sockfd = -1;
 
+//客户端初始化
 void init_client(int port)
 {
     // 1、创建通信节点(通信设备)
@@ -27,6 +28,7 @@ void init_client(int port)
     }
 }
 
+//文件上传线程
 void* file_upload_thread(void* arg)
 {
     pthread_detach(pthread_self());
@@ -109,7 +111,8 @@ void* recv_pthread(void* arg)
         }
         sscanf(buf, "%4d%4d", &len, &type);
 
-        if (type == REG_MSG || type == PRIV_MSG) // 支持私聊消息接收
+         // 接收普通消息或私聊消息
+        if (type == REG_MSG || type == PRIV_MSG)
         {
             memset(buf, 0, sizeof(buf)); //清空buf
 
@@ -135,6 +138,7 @@ void* recv_pthread(void* arg)
             fflush(stdout);
         }
 
+        // 收到被踢出的消息退出程序
         if (type == KICK_MSG)
         {
             memset(buf, 0, sizeof(buf));
@@ -151,6 +155,7 @@ void* recv_pthread(void* arg)
             fflush(stdout);
 
             // 关闭连接并退出整个程序
+            sleep(1);
             close(sockfd);
             exit(0);  // 直接退出整个程序
         }
@@ -176,7 +181,6 @@ void* recv_pthread(void* arg)
             printf(">");
             fflush(stdout);
         }
-
         else if (type == FILE_PUSH)
         {
             memset(buf, 0, sizeof(buf));
@@ -257,6 +261,7 @@ void* recv_pthread(void* arg)
     return NULL;
 }
 
+//连接函数（识别终端关键字）
 void connect_handle()
 {
     //开一个线程用来接收服务端转发过来的消息
@@ -269,9 +274,15 @@ void connect_handle()
     char temp_buf[512] = { 0 }; //辅助缓冲区，减小以留出足够空间给格式化
     char send_buf[1024] = { 0 }; //需要发送的数据对应的缓冲区
 
+    //获取当前时间
     time(&now_time);
-    char* time_str = ctime(&now_time);
-    time_str[strlen(time_str) - 1] = '\0';  //去除换行符
+    // char* time_str = ctime(&now_time);
+    // time_str[strlen(time_str) - 1] = '\0';  //去除换行符
+
+    struct tm* tm_info = localtime(&now_time);
+    char time_str[20] = { 0 };
+    //time_str[strlen(time_str) - 1] = '\0'; // 去掉换行符
+    strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", tm_info);
 
     //封装消息体
     sprintf(temp_buf, "[%s] %s 加入了聊天室", time_str, name);
@@ -486,6 +497,7 @@ void connect_handle()
             fflush(stdout);
         }
 
+        // 下载文件
         else if (strncmp(temp_buf, "pull ", 5) == 0)
         {
 
@@ -518,7 +530,7 @@ void connect_handle()
             fflush(stdout);
         }
 
-
+        // 上传文件
         else if (strncmp(temp_buf, "push ", 5) == 0)
         {
             char* filename = temp_buf + 5;  // 跳过"push "
@@ -582,12 +594,11 @@ void connect_handle()
             fflush(stdout);
         }
 
-
         //普通消息
         else
         {
             // 如:如果输入的信息是: hello
-            // 把"XXX:hello"的消息发送给服务端  消息类型: MSGDATA
+            // 把"XXX:hello"的消息发送给服务端  消息类型: RGE_MSG
             char buf[800] = { 0 }; // 减小缓冲区以确保有足够空间
 
             snprintf(buf, sizeof(buf), "%s: %s", name, temp_buf);
@@ -602,6 +613,7 @@ void connect_handle()
             printf(">");
             fflush(stdout);
         }
+    
     }
 }
 
@@ -652,7 +664,6 @@ void register_account(sqlite3* db)
                 printf("\n用户注册成功!\n");
                 break;
             }
-
         }
         else
         {
@@ -699,11 +710,10 @@ void login_account(sqlite3* db)
             strcpy(name, username);
 
             //输出一些提示信息
-            printf("\n============================\n");
+            printf("\n================================\n");
             if (strncmp(username, "admin", 5) == 0)
             {
                 printf("  欢迎管理员 %s 加入本聊天室\n", name);
-                printf("  管理员命令:\n");
                 printf("  ban@用户名   - 禁言用户\n");
                 printf("  unban@用户名 - 解除禁言\n");
                 printf("  kick@用户名  - 踢出用户\n");
@@ -712,9 +722,10 @@ void login_account(sqlite3* db)
             {
                 printf("  欢迎 %s 加入本聊天室\n", name);
             }
-            printf("  输入 quit 可以退出聊天室\n");
-            printf("  输入 @用户名 即可私聊对方\n");
-            printf("============================\n\n");
+            printf("  输入<quit>可以退出聊天室\n");
+            printf("  输入<@用户名 >即可私聊对方\n");
+            printf("  输入ls <option> 查看文件列表\n");
+            printf("================================\n\n");
 
             //连接服务端
             init_client(10086);
@@ -753,22 +764,26 @@ int main(int argc, char const* argv[])
 
     while (1)
     {
-        printf("================\n");
-        printf("    1、注册\n");
-        printf("    2、登录\n");
-        printf("    3、退出\n");
-        printf("================\n");
+        printf("\n欢迎使用TCP聊天室\n");
+        printf("======请选择======\n");
+        printf("     1、注册\n");
+        printf("     2、登录\n");
+        printf("     3、退出\n");
+        printf("==================\n");
 
         scanf("%d", &op);
         switch (op)
         {
         case 1:
+        printf("=======注册=======\n");
             register_account(db);
             break;
         case 2:
+        printf("=======登录=======\n");
             login_account(db);
             break;
         case 3:
+        printf("=======感谢使用，再见=======\n");
             sqlite3_close(db);
             return 0;
         default:

@@ -2,10 +2,7 @@
 
 int sockfd = -1;           // 服务端监听套接字
 
-/**
- * 服务端初始化
- * @param port 监听端口
- */
+//服务端初始化
 void server_init(int port)
 {
     // 1、创建通信节点(通信设备)
@@ -217,7 +214,7 @@ void* server_pthread(void* arg)
                     {
                         strncpy(clients[i].user_name, username, sizeof(clients[i].user_name) - 1);
                         clients[i].user_name[sizeof(clients[i].user_name) - 1] = '\0';
-                        
+
                         // 检查是否为管理员（用户名前5个字符为admin）
                         if (strncmp(username, "admin", 5) == 0)
                         {
@@ -229,7 +226,7 @@ void* server_pthread(void* arg)
                             clients[i].is_admin = 0;
                             printf("用户 %s(fd:%d) 加入成功\n", username, confd);
                         }
-                        
+
                         clients[i].is_banned = 0; // 初始化为未被禁言
                         break;
                     }
@@ -403,6 +400,7 @@ void* server_pthread(void* arg)
             {
                 if (clients[i].user_fd != 0 && strcmp(clients[i].user_name, target_user) == 0)
                 {
+                    target_found = 1;
                     if (clients[i].is_admin)
                     {
                         // 不能禁言管理员
@@ -414,7 +412,6 @@ void* server_pthread(void* arg)
                     else
                     {
                         clients[i].is_banned = 1;
-                        target_found = 1;
 
                         // 给管理员发送确认消息
                         char confirm_msg[256];
@@ -642,7 +639,7 @@ void* server_pthread(void* arg)
             }
         }
 
-        //从服务端拉取文件
+        // 从服务端拉取文件
         else if (type == FILE_PULL)
         {
             memset(temp_buf, 0, sizeof(temp_buf));
@@ -724,7 +721,7 @@ void* server_pthread(void* arg)
             printf("为文件 %s 创建传输线程成功\n", filename);
         }
 
-
+        // 上传文件到服务端
         else if (type == FILE_PUSH)
         {
             memset(temp_buf, 0, sizeof(temp_buf));
@@ -825,7 +822,7 @@ void* server_pthread(void* arg)
 
                         // 记录日志
                         char log_msg[512];
-                        snprintf(log_msg, sizeof(log_msg), "文件接收完成: %s <- %s",  filename,client_name);
+                        snprintf(log_msg, sizeof(log_msg), "文件接收完成: %s <- %s", filename, client_name);
                         write_log(log_msg);
                         break;
                     }
@@ -868,7 +865,7 @@ int main(int argc, char const* argv[])
     struct sockaddr_in client_addr;
     socklen_t len = sizeof(client_addr);
 
-    printf("等待客户端连接...\n");
+    printf("等待客户端连接...(最大连接数:%d)\n", size);
 
     while (1)
     {

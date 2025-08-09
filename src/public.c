@@ -68,13 +68,13 @@ void write_log(const char* message)
 
     // 获取当前时间
     time(&now_time);
-    char* time_str = ctime(&now_time);
-    time_str[strlen(time_str) - 1] = '\0'; // 去掉换行符
+    // char* time_str = ctime(&now_time);
+    // time_str[strlen(time_str) - 1] = '\0'; // 去掉换行符
 
-    // struct tm* tm_info = localtime(&now_time);
-    // char time_str[20] = { 0 };
-    // //time_str[strlen(time_str) - 1] = '\0'; // 去掉换行符
-    // strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", tm_info);
+    struct tm* tm_info = localtime(&now_time);
+    char time_str[20] = { 0 };
+    //time_str[strlen(time_str) - 1] = '\0'; // 去掉换行符
+    strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", tm_info);
 
     // 写入时间戳和消息
     /* 如果消息已经包含时间戳，则不再添加 */
@@ -89,6 +89,7 @@ void write_log(const char* message)
     fclose(log_file);
 }
 
+//发送群聊(广播)信息
 void send_message(char* send_buf, char* temp_buf, int len, int type)
 {
     snprintf(send_buf, 1024, "%04d%04d%s", len, type, temp_buf);
@@ -102,6 +103,7 @@ void send_message(char* send_buf, char* temp_buf, int len, int type)
     }
 }
 
+//发送私聊消息
 void send_private_message(char* send_buf, char* temp_buf, int len, const char* username)
 {
     int target_fd = -1;
@@ -128,6 +130,7 @@ void send_private_message(char* send_buf, char* temp_buf, int len, const char* u
     }
 }
 
+//清理客户端结构体信息
 void clear_clientfd(int confd)
 {
     for (int i = 0; i < size; i++)
