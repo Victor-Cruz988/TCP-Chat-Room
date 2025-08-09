@@ -134,6 +134,27 @@ void* recv_pthread(void* arg)
             printf(">");
             fflush(stdout);
         }
+
+        if (type == KICK_MSG)
+        {
+            memset(buf, 0, sizeof(buf));
+
+            // 读取踢出消息
+            ret = readn(sockfd, buf, len);
+            if (ret <= 0)
+            {
+                close(sockfd);
+                exit(1);
+            }
+
+            printf("\n%s\n", buf);
+            fflush(stdout);
+
+            // 关闭连接并退出整个程序
+            close(sockfd);
+            exit(0);  // 直接退出整个程序
+        }
+
         else if (type == FILE_PULL)
         {
             memset(buf, 0, sizeof(buf));
@@ -390,7 +411,7 @@ void connect_handle()
         else if (strncmp(temp_buf, "kick@", 5) == 0)
         {
             char* target_user = temp_buf + 5;  // 跳过"kick@"
-            
+
             if (strlen(target_user) == 0)
             {
                 printf("使用“kick@用户名”来踢出用户\n");
@@ -678,7 +699,7 @@ void login_account(sqlite3* db)
             strcpy(name, username);
 
             //输出一些提示信息
-           printf("\n============================\n");
+            printf("\n============================\n");
             if (strncmp(username, "admin", 5) == 0)
             {
                 printf("  欢迎管理员 %s 加入本聊天室\n", name);

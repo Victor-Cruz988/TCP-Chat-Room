@@ -601,7 +601,7 @@ void* server_pthread(void* arg)
                         // 给被踢出用户发送通知
                         char kick_notify[256] = "[系统] 您已被踢出聊天室,1秒后断开连接";
                         int notify_len = strlen(kick_notify);
-                        snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", notify_len, REG_MSG, kick_notify);
+                        snprintf(send_buf, sizeof(send_buf), "%04d%04d%s", notify_len, KICK_MSG, kick_notify);
                         write(target_fd, send_buf, notify_len + 8);
 
                         // 向其他用户广播踢出消息
